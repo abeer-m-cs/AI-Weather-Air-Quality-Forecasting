@@ -1,0 +1,46 @@
+name: Hourly pipeline (ingest -> features -> agents)
+
+on:
+  schedule:
+    - cron: "5 * * * *"        # GitHub cron can lag 5-15 minutes under load; documented in the report
+  workflow_dispatch:
+
+permissions:
+  contents: write              # needed so the Drift Agent can send repository_dispatch with GITHUB_TOKEN
+
+concurrency:
+  group: hourly-pipeline
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CITY: ${{ vars.CITY }}
+      LAT: ${{ vars.LAT }}
+      LON: ${{ vars.LON }}
+      TIMEZONE: ${{ vars.TIMEZONE }}
+      AQICN_STATION: ${{ vars.AQICN_STATION }}
+      OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
+      AQICN_TOKEN: ${{ secrets.AQICN_TOKEN }}
+      HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
+      HOPSWORKS_PROJECT: ${{ secrets.HOPSWORKS_PROJECT }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      GH_DISPATCH_TOKEN: ${{ secrets.GH_DISPATCH_TOKEN || secrets.GITHUB_TOKEN }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+      - name: Ingest, fuse, impute, build features
+        run: python -m scripts.run_pipeline
+      - name: Run agents (forecast, alert, report, drift)
+        run: python -m scripts.run_agents --trigger hourly

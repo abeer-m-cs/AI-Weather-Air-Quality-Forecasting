@@ -1,0 +1,10 @@
+# Lightweight requirements for Streamlit Community Cloud (no torch / langgraph needed to display results)
+streamlit>=1.50
+pandas>=2.2
+numpy>=1.26
+plotly>=5.20
+pyarrow>=15
+scipy>=1.11
+statsmodels>=0.14
+python-dotenv>=1.0
+hopsworks>=4.0
