@@ -10,7 +10,8 @@ shap>=0.45
 lime>=0.2.0.1
 langgraph>=0.2
 groq>=0.9
-hopsworks>=4.0
+hopsworks[python]>=4.0
+deltalake
 streamlit>=1.50
 plotly>=5.20
 pyarrow>=15
