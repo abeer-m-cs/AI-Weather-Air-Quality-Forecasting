@@ -33,4 +33,5 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements.txt
       - name: Train, evaluate, register
-        run: python -m scripts.train --reason "${{ github.event_name == 'repository_dispatch' && format('drift: {0}', github.event.client_payload.reason) || github.event_name }}"
+        run: |
+          python -m scripts.train --reason "${{ github.event_name == 'repository_dispatch' && format('drift: {0}', github.event.client_payload.reason) || github.event_name }}"
