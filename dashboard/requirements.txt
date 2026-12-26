@@ -7,4 +7,4 @@ pyarrow>=15
 scipy>=1.11
 statsmodels>=0.14
 python-dotenv>=1.0
-hopsworks>=4.0
+hopsworks[python]>=4.0
