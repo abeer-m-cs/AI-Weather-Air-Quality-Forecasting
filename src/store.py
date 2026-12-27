@@ -119,12 +119,25 @@ class HopsworksStore:
             # direct file-system access from this computer / GitHub Actions is needed.
             fg = self.fs.get_or_create_feature_group(
                 name=name, version=FG_VERSION, description=desc, primary_key=pk, event_time=et,
-                online_enabled=False, stream=True)
+                online_enabled=False, stream=True, statistics_config={"enabled": False})
         else:
             fg = self.fs.get_feature_group(name, version=FG_VERSION)
         if fg is not None:
+            self._disable_statistics(fg)
             self._fgs[name] = fg
         return fg
+
+    @staticmethod
+    def _disable_statistics(fg) -> None:
+        """Hopsworks starts a Spark 'compute_stats' job after writes when statistics are on. One of them hung for
+        days and used up the free budget, and we compute our own drift statistics, so switch them off."""
+        try:
+            cfg = fg.statistics_config
+            if cfg is not None and getattr(cfg, "enabled", False):
+                fg.statistics_config = {"enabled": False}
+                fg.update_statistics_config()
+        except Exception as e:  # noqa: BLE001  (never block a run because of this)
+            print(f"[store] could not disable statistics for {getattr(fg, 'name', '?')}: {type(e).__name__}")
 
     def read(self, name: str) -> pd.DataFrame:
         import time
