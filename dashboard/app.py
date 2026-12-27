@@ -24,11 +24,38 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+import plotly.io as pio
 
 from src import config, eda
 from src.store import get_store
 
 st.set_page_config(page_title=f"{config.CITY} 24h Forecast", page_icon="🌤️", layout="wide")
+
+
+# ---- look & feel: "Arabian Sea" palette (also set in .streamlit/config.toml) ----
+SEA = ["#22D3C5", "#FF7A66", "#F4C77B", "#5AA9E6", "#A78BFA", "#9BE564", "#F472B6", "#94A3B8"]
+pio.templates["arabian_sea"] = go.layout.Template(layout=dict(
+    colorway=SEA, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(13,38,56,0.55)",
+    font=dict(color="#E6F4F7"), title=dict(font=dict(size=16, color="#E6F4F7")),
+    xaxis=dict(gridcolor="rgba(230,244,247,0.08)", zerolinecolor="rgba(230,244,247,0.15)"),
+    yaxis=dict(gridcolor="rgba(230,244,247,0.08)", zerolinecolor="rgba(230,244,247,0.15)"),
+    legend=dict(bgcolor="rgba(0,0,0,0)")))
+pio.templates.default = "arabian_sea"
+_plotly_chart = st.plotly_chart
+st.plotly_chart = lambda fig, *a, **k: _plotly_chart(fig, *a, **{"theme": None, **k})  # keep our colours
+
+st.markdown("""
+<style>
+.hero{background:linear-gradient(120deg,#0B3C5D 0%,#0E6E7E 55%,#22D3C5 100%);border-radius:18px;
+      padding:26px 32px;margin-bottom:14px;border:1px solid rgba(34,211,197,.35);
+      box-shadow:0 8px 28px rgba(0,0,0,.35)}
+.hero h1{margin:0;padding:0;font-size:2.1rem;color:#fff;letter-spacing:.3px}
+.hero p{margin:6px 0 0;color:#D7F5F2;font-size:1rem}
+div[data-testid="stMetric"]{background:#0D2638;border:1px solid rgba(34,211,197,.25);
+      border-left:4px solid #FF7A66;border-radius:12px;padding:10px 14px}
+button[data-baseweb="tab"][aria-selected="true"]{color:#22D3C5!important}
+</style>
+""", unsafe_allow_html=True)
 
 
 @st.cache_resource
@@ -59,7 +86,9 @@ def empty(msg: str):
 COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
 LEVEL_FN = {1: st.info, 2: st.warning, 3: st.error}
 
-st.title(f"🌤️ {config.CITY}: 24-hour weather & air-quality forecast")
+st.markdown(f'<div class="hero"><h1>🌊 {config.CITY} · Sky &amp; Air</h1>'
+            "<p>24-hour forecast of weather and air quality, refreshed every hour by four AI agents</p></div>",
+            unsafe_allow_html=True)
 st.caption(f"Times shown in {config.TIMEZONE}. Data: [Open-Meteo.com](https://open-meteo.com/) weather (historical weather, "
            "historical forecast) and air quality (US AQI; air quality data from CAMS, Copernicus Atmosphere Monitoring "
            f"Service), CC BY 4.0 · Feature Store: {config.STORE_BACKEND} · forecasts refresh hourly.")
@@ -172,7 +201,7 @@ with tabs[2]:
         ts_fig = px.line(feats, x="ts", y=col, title=f"{label} over time")
         imp = feats[feats["was_imputed"].astype(bool)]
         ts_fig.add_trace(go.Scatter(x=imp["ts"], y=imp[col], mode="markers", name="imputed hour",
-                                    marker=dict(color="red", size=4)))
+                                    marker=dict(color="#FF7A66", size=4)))
         a.plotly_chart(ts_fig, width="stretch")
         b.plotly_chart(px.histogram(feats, x=col, nbins=40, title="Distribution"), width="stretch")
         a, b = st.columns(2)
