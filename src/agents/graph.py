@@ -91,6 +91,7 @@ def run_agents(trigger: str = "hourly", store=None) -> dict:
         led["last_model_versions"] = final.get("model_versions", led.get("last_model_versions", {}))
         ledger.save_state(store, led)
         counts = logs.flush(store)
+        counts.update({f"batched:{k}": v for k, v in store.flush_deferred().items()})
     return {"run_id": state0["run_id"], "n_forecasts": len(final.get("forecasts", [])),
             "alerts": [(a["metric"], a["label"]) for a in final.get("alerts", [])],
             "report": final.get("report", {}).get("source"), "need_training": final.get("need_training", False),

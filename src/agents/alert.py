@@ -14,7 +14,7 @@ from src import config
 from src.agents.llm import call_llm
 from src.logging_.logs import log_decision
 from src.store import get_store
-from src.utils import local_str
+from src.utils import local_str, utcnow
 
 ALL_AUD = ("general", "sensitive", "workers")
 UNITS = {"aqi": "", "temp_c": "°C", "precip_mm": " mm/h", "rain_prob": "%", "humidity": "%", "uv_index": "",
@@ -98,6 +98,9 @@ def template_text(a: dict, audience: str) -> str:
     return f"{_fact(a)}. {advice}".strip()
 
 
+ALERT_REISSUE_H = 12
+
+
 def _validate(data) -> bool:
     return (isinstance(data, dict) and isinstance(data.get("alerts"), list) and
             all(isinstance(x, dict) and isinstance(x.get("metric"), str) for x in data["alerts"]))
@@ -136,10 +139,19 @@ def alert_node(state: dict) -> dict:
     store, run_id, led = get_store(), state["run_id"], dict(state["ledger"])
     alerts = evaluate_rules(state["forecasts"], state["issued_at"])
     signature = "|".join(sorted(f"{a['metric']}:{a['level']}:{a['label']}" for a in alerts))
-    new_alert = bool(alerts) and signature != led.get("last_alert_signature", "")
+    # the same hazard (e.g. High UV) is not announced again for ALERT_REISSUE_H hours, even if it drops out of the
+    # 24 h window and comes back: this stops a hazard hovering around a threshold from flooding the alert history
+    now = utcnow()
+    times = {k: v for k, v in led.get("alert_times", {}).items()
+             if (now - pd.Timestamp(v).to_pydatetime().replace(tzinfo=None)).total_seconds() < 48 * 3600}
+    fresh = [a for a in alerts if f"{a['metric']}:{a['label']}" not in times or
+             (now - pd.Timestamp(times[f"{a['metric']}:{a['label']}"]).to_pydatetime().replace(tzinfo=None))
+             .total_seconds() >= ALERT_REISSUE_H * 3600]
+    new_alert = bool(fresh) and signature != led.get("last_alert_signature", "")
     if new_alert:
         write_texts(alerts)
-        store.write("alerts", pd.DataFrame(alerts), wait=False)
+        store.write("alerts", pd.DataFrame([a for a in alerts if a in fresh]), wait=False)
+        times.update({f"{a['metric']}:{a['label']}": now.isoformat() for a in fresh})
     elif alerts:  # same hazards as the previous run: reuse their wording, no new LLM call
         old = {(x["metric"], x["label"]): x for x in led.get("last_alerts", [])}
         for a in alerts:
@@ -149,5 +161,5 @@ def alert_node(state: dict) -> dict:
             a["text_source"] = "reused"
     log_decision(run_id, "alert", "new_alert" if new_alert else ("unchanged" if alerts else "no_hazard"),
                  f"{len(alerts)} hazard(s): {signature or 'none'}")
-    led.update({"last_alert_signature": signature, "last_alerts": alerts})
+    led.update({"last_alert_signature": signature, "last_alerts": alerts, "alert_times": times})
     return {"alerts": alerts, "new_alert": new_alert, "ledger": led}

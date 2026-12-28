@@ -31,6 +31,8 @@ GITHUB_TOKEN = os.getenv("GH_DISPATCH_TOKEN") or os.getenv("GITHUB_TOKEN", "")
 GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY", "")  # "owner/repo", set automatically in Actions
 
 # ----- run mode -----
+DEFER_WRITES = os.getenv("DEFER_WRITES", "0") == "1"  # hourly workflow: batch log tables (see src/deferred.py)
+DEFER_FLUSH_EVERY_H = int(os.getenv("DEFER_FLUSH_EVERY_H", "6"))
 DEMO_MODE = os.getenv("DEMO_MODE", "0") == "1"  # synthetic data, no API keys needed
 STORE_BACKEND = os.getenv("STORE_BACKEND") or ("hopsworks" if HOPSWORKS_API_KEY else "local")
 

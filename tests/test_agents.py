@@ -125,3 +125,37 @@ def test_seasonal_reference_ignores_normal_seasonal_change():
     live_seasonal = data_drift(feats, ref, now)[0]["score"]
     assert "same-season" in note
     assert live_whole > 0.25 > live_seasonal
+
+
+def test_llm_discovers_models_when_configured_names_are_retired(monkeypatch):
+    from src import config
+    from src.agents import llm
+    monkeypatch.setattr(config, "GROQ_API_KEY", "x")
+    monkeypatch.setattr(llm, "_list_models", lambda: ["whisper-large-v3", "llama-3.1-8b-instant-new", "llama-3.3-70b-v9"])
+    seen = []
+
+    def fake(model, system, prompt, max_tokens, temperature):
+        seen.append(model)
+        if model in (config.GROQ_MODEL, config.GROQ_FALLBACK_MODEL):
+            raise RuntimeError("Error code: 404 - model_not_found")
+        return "hello"
+    monkeypatch.setattr(llm, "_complete", fake)
+    r = llm.call_llm("report_agent", "s", "p")
+    assert r.ok and r.model == "llama-3.3-70b-v9" and "whisper-large-v3" not in seen
+
+
+def test_same_alert_is_not_reissued_within_12h(monkeypatch):
+    from src.store import LocalStore, reset_store
+    import tempfile
+    from pathlib import Path
+    store = LocalStore(Path(tempfile.mkdtemp()))
+    reset_store(store)
+    monkeypatch.setattr(alert, "write_texts", lambda al: [a.update(text_general="t", text_source="template") for a in al])
+    fc = _fc(uv_index=9)
+    st = {"run_id": "r1", "issued_at": "2025-06-01T00:00:00", "forecasts": fc, "ledger": {}}
+    out = alert.alert_node(st)
+    assert out["new_alert"] and len(store.read("alerts")) >= 1
+    n = len(store.read("alerts"))
+    gone = alert.alert_node({**st, "run_id": "r2", "forecasts": _fc(), "ledger": out["ledger"]})   # hazard disappears
+    back = alert.alert_node({**st, "run_id": "r3", "ledger": gone["ledger"]})                       # and comes back
+    assert not back["new_alert"] and len(store.read("alerts")) == n

@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src import config
+from src import config, deferred
 
 # name -> (primary key, event time, description)
 FG_VERSION = 3  # bump when a table's column types change (Hopsworks fixes them at the first insert)
@@ -41,6 +41,9 @@ FEATURE_GROUPS: dict[str, tuple[list[str], str | None, str]] = {
 
 class LocalStore:
     backend = "local"
+
+    def flush_deferred(self, force: bool = False) -> dict:
+        return {}
 
     def __init__(self, root: Path | None = None):
         self.root = Path(root or config.DATA_DIR)
@@ -140,6 +143,14 @@ class HopsworksStore:
             print(f"[store] could not disable statistics for {getattr(fg, 'name', '?')}: {type(e).__name__}")
 
     def read(self, name: str) -> pd.DataFrame:
+        df = self._read_remote(name)
+        if deferred.should_defer(name):  # rows still waiting for the next batched write
+            pend = deferred.read_pending(name)
+            if not pend.empty:
+                df = pend if df.empty else pd.concat([df, pend.reindex(columns=df.columns)], ignore_index=True)
+        return df
+
+    def _read_remote(self, name: str) -> pd.DataFrame:
         import time
 
         for attempt in range(1, 4):  # Hopsworks can time out while it is busy saving other tables
@@ -157,6 +168,16 @@ class HopsworksStore:
     def write(self, name: str, df: pd.DataFrame, wait: bool = True) -> None:
         if df is None or df.empty:
             return
+        if deferred.should_defer(name):  # saved locally, written to Hopsworks in one batch later
+            deferred.add(name, df.copy())
+            return
+        self._write_now(name, df, wait)
+
+    def flush_deferred(self, force: bool = False) -> dict:
+        """Write the batched log tables to Hopsworks if the flush interval has passed (or force=True)."""
+        return deferred.flush(lambda t, d: self._write_now(t, d, False), force=force)
+
+    def _write_now(self, name: str, df: pd.DataFrame, wait: bool = True) -> None:
         df = df.copy()
         df.columns = [c.lower() for c in df.columns]
         et = FEATURE_GROUPS[name][1]

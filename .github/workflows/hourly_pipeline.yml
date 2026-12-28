@@ -30,8 +30,16 @@ jobs:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
       GH_DISPATCH_TOKEN: ${{ secrets.GH_DISPATCH_TOKEN || secrets.GITHUB_TOKEN }}
       GITHUB_REPOSITORY: ${{ github.repository }}
+      DEFER_WRITES: "1"          # batch log tables: ~4 Hopsworks jobs per hour instead of ~11 (free-tier budget)
+      DEFER_FLUSH_EVERY_H: "6"
     steps:
       - uses: actions/checkout@v4
+      - name: Restore batched log rows from the previous run
+        uses: actions/cache/restore@v4
+        with:
+          path: data/pending
+          key: pending-${{ github.run_id }}
+          restore-keys: pending-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -44,3 +52,9 @@ jobs:
         run: python -m scripts.run_pipeline
       - name: Run agents (forecast, alert, report, drift)
         run: python -m scripts.run_agents --trigger hourly
+      - name: Keep batched log rows for the next run
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/pending
+          key: pending-${{ github.run_id }}
