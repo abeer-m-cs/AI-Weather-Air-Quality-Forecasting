@@ -29,7 +29,8 @@ import plotly.io as pio
 from src import config, eda
 from src.store import get_store
 
-st.set_page_config(page_title=f"{config.CITY} 24h Forecast", page_icon="🌤️", layout="wide")
+st.set_page_config(page_title=f"{config.CITY} Weather & Air Quality", page_icon=str(Path(__file__).with_name("favicon.png")),
+                   layout="wide")
 
 
 # ---- look & feel: "Indigo Pop" palette (CSS and cards live in dashboard/theme_ui.py, theme colours in .streamlit/config.toml)
